@@ -1,0 +1,10 @@
+{
+    "composer": {
+        "laravel/framework": "The Laravel framework.",
+        "pestphp/pest": "PHP test runner."
+    },
+    "npm": {
+        "react": "UI library.",
+        "vite": "Frontend build tool."
+    }
+}

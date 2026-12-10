@@ -1,0 +1,10 @@
+{
+    "require": {
+        "php": "^8.3",
+        "ext-intl": "*",
+        "laravel/framework": "^13.0"
+    },
+    "require-dev": {
+        "pestphp/pest": "^4.0"
+    }
+}

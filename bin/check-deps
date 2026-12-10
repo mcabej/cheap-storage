@@ -1,0 +1,183 @@
+#!/usr/bin/env php
+<?php
+
+const ALLOWLIST = 'dependencies.allow.json';
+
+// A version spec is alternatives joined by `or`, each one a hyphen range `TERM - TERM` or terms joined by `and`.
+// Every term must match `term`. The gate rejects tags, aliases, URLs, paths, and dev branches, which are moving
+// pointers. It does not reject a wide range such as `>=0`, which a human can see in the diff.
+const MANIFESTS = [
+    'composer' => [
+        'file' => 'composer.json',
+        'sections' => ['require', 'require-dev'],
+        'forbidden' => ['repositories'],
+        'or' => '/\s*\|\|?\s*/',
+        'and' => '/\s*,\s*|\s+/',
+        // A suffix ending in dev, such as 2.x-dev or @dev, pulls a branch instead of a release. Composer strips
+        // build metadata before it reads the suffix, so 1.0-dev+build is a branch too.
+        'term' => '/^(?:\^|~|[<>]=?|!=|=)?v?\d+(?:\.(?:\d+|x|\*)){0,3}(?:[-@](?:alpha|beta|rc)\d*|-(?![0-9a-z.-]*dev(?:\+|$))[0-9a-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/i',
+    ],
+    'npm' => [
+        'file' => 'package.json',
+        'sections' => ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'],
+        'forbidden' => ['overrides', 'resolutions', 'workspaces'],
+        'or' => '/\s*\|\|\s*/',
+        'and' => '/\s+/',
+        // npm reads a fourth numeric part, such as 1.2.3.4, a prerelease or build suffix on fewer than three
+        // numeric parts, such as 1-beta or 1.x-dev, and a numeric part above its safe integer limit, which has
+        // 16 digits, as a dist-tag.
+        'term' => '/^(?:\^|~|[<>]=?|=)?v?(?:\d{1,15}(?:\.(?:\d{1,15}|[xX*])){0,2}|\d{1,15}\.\d{1,15}\.\d{1,15}(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)$/',
+    ],
+];
+
+function abort(string $message): never
+{
+    fwrite(STDERR, "check-deps: {$message}\n");
+    exit(2);
+}
+
+/**
+ * @return array<mixed>
+ */
+function readJson(string $path): array
+{
+    $contents = @file_get_contents($path);
+
+    if ($contents === false) {
+        abort("Cannot read {$path}.");
+    }
+
+    $data = json_decode($contents, true);
+
+    if (! is_array($data)) {
+        abort("{$path} is not a JSON object.");
+    }
+
+    return $data;
+}
+
+/**
+ * @param  list<string>  $argv
+ * @return array{root: string, allowlist: string}
+ */
+function options(array $argv): array
+{
+    $root = dirname(__DIR__);
+    $allowlist = null;
+
+    foreach (array_slice($argv, 1) as $argument) {
+        if (str_starts_with($argument, '--root=')) {
+            $root = rtrim(substr($argument, strlen('--root=')), '/');
+        } elseif (str_starts_with($argument, '--allowlist=')) {
+            $allowlist = substr($argument, strlen('--allowlist='));
+        } else {
+            abort("Unknown argument {$argument}. Usage: bin/check-deps [--root=<dir>] [--allowlist=<file>]");
+        }
+    }
+
+    return ['root' => $root, 'allowlist' => $allowlist ?? "{$root}/".ALLOWLIST];
+}
+
+/**
+ * @param  array{or: string, and: string, term: string}  $grammar
+ */
+function isPlainVersionConstraint(mixed $spec, array $grammar): bool
+{
+    if (! is_string($spec)) {
+        return false;
+    }
+
+    foreach (preg_split($grammar['or'], trim($spec)) ?: [''] as $alternative) {
+        $terms = preg_match('/^(\S+)\s+-\s+(\S+)$/', $alternative, $range) === 1
+            ? [$range[1], $range[2]]
+            : preg_split($grammar['and'], $alternative);
+
+        foreach ($terms ?: [''] as $term) {
+            if (preg_match($grammar['term'], $term) !== 1) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+function isOneLineReason(mixed $reason): bool
+{
+    return is_string($reason) && trim($reason) !== '' && preg_match('/[\r\n]/', $reason) === 0;
+}
+
+/**
+ * @param  array<mixed>  $object
+ * @return array<mixed>
+ */
+function section(array $object, string $key): array
+{
+    return is_array($object[$key] ?? null) ? $object[$key] : [];
+}
+
+['root' => $root, 'allowlist' => $allowlistPath] = options($argv);
+$allowlist = readJson($allowlistPath);
+$problems = [];
+$stale = [];
+$checked = 0;
+
+foreach (MANIFESTS as $ecosystem => ['file' => $file, 'sections' => $sections, 'forbidden' => $forbidden]) {
+    $manifest = readJson("{$root}/{$file}");
+    $allowed = section($allowlist, $ecosystem);
+    $installed = [];
+
+    foreach ($sections as $sectionName) {
+        foreach (section($manifest, $sectionName) as $name => $spec) {
+            // Platform requirements such as php and ext-intl have no vendor prefix and install nothing.
+            if ($ecosystem === 'composer' && ! str_contains((string) $name, '/')) {
+                continue;
+            }
+
+            $installed[$name] = true;
+
+            if (! isPlainVersionConstraint($spec, MANIFESTS[$ecosystem])) {
+                $problems[] = "{$ecosystem}: {$name} in {$sectionName} uses ".json_encode($spec, JSON_UNESCAPED_SLASHES).', which is not a plain version constraint.';
+            }
+        }
+    }
+
+    foreach (array_keys($installed) as $name) {
+        if (! array_key_exists($name, $allowed)) {
+            $problems[] = "{$ecosystem}: {$name} is not in ".ALLOWLIST.'.';
+        }
+    }
+
+    foreach ($allowed as $name => $reason) {
+        if (! isOneLineReason($reason)) {
+            $problems[] = "{$ecosystem}: the reason for {$name} in ".ALLOWLIST.' is not a non-empty single-line string.';
+        }
+
+        if (! isset($installed[$name])) {
+            $stale[] = "  {$ecosystem}: {$name}";
+        }
+    }
+
+    foreach ($forbidden as $key) {
+        if (! empty($manifest[$key])) {
+            $problems[] = "{$ecosystem}: \"{$key}\" in {$file} must be absent or empty. Allowing it needs a deliberate edit to bin/check-deps by a human.";
+        }
+    }
+
+    $checked += count($installed);
+}
+
+if ($stale !== []) {
+    fwrite(STDERR, implode("\n", ['Warning: these packages are in '.ALLOWLIST.' but are not direct dependencies:', ...$stale])."\n\n");
+}
+
+if ($problems !== []) {
+    fwrite(STDERR, implode("\n", [
+        'check-deps found these problems:',
+        ...array_map(fn (string $problem): string => "  {$problem}", $problems),
+        'A human decides dependencies. Stop and ask before adding, removing, or allowlisting a package.',
+    ])."\n");
+    exit(1);
+}
+
+echo "{$checked} ".($checked === 1 ? 'direct dependency is' : 'direct dependencies are').' in '.ALLOWLIST.".\n";

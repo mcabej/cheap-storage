@@ -1,0 +1,69 @@
+x-environment: &environment
+    DB_DATABASE: ${DB_DATABASE:-/app-data/database.sqlite}
+    LARAVEL_STORAGE_PATH: /app-data/storage
+    LOG_CHANNEL: stderr
+
+x-app: &app
+    build:
+        context: .
+        args:
+            APP_NAME: ${APP_NAME:-Laravel}
+    # One image name for all three services, so Compose builds the image once.
+    image: ${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME in .env}-app
+    env_file: .env
+    volumes:
+        - app-data:/app-data
+    restart: unless-stopped
+
+services:
+    web:
+        <<: *app
+        environment:
+            <<: *environment
+            CONTAINER_ROLE: web
+        # Bound to localhost so only the reverse proxy on the host can reach it. The app trusts X-Forwarded-For and X-Forwarded-Proto.
+        ports:
+            - '127.0.0.1:${APP_PORT:-8080}:8080'
+        healthcheck:
+            test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8080/up']
+            interval: 10s
+            retries: 6
+            start_period: 60s
+
+    worker:
+        <<: *app
+        environment:
+            <<: *environment
+            CONTAINER_ROLE: worker
+        healthcheck:
+            disable: true
+        depends_on:
+            web:
+                condition: service_healthy
+
+    scheduler:
+        <<: *app
+        environment:
+            <<: *environment
+            CONTAINER_ROLE: scheduler
+        healthcheck:
+            disable: true
+        depends_on:
+            web:
+                condition: service_healthy
+
+    # To use Postgres, uncomment this service and its volume, then set DB_CONNECTION=pgsql,
+    # DB_HOST=postgres, DB_PORT=5432, DB_DATABASE, DB_USERNAME, and DB_PASSWORD in .env.
+    # postgres:
+    #     image: postgres:18-alpine
+    #     environment:
+    #         POSTGRES_DB: ${DB_DATABASE}
+    #         POSTGRES_USER: ${DB_USERNAME}
+    #         POSTGRES_PASSWORD: ${DB_PASSWORD}
+    #     volumes:
+    #         - postgres-data:/var/lib/postgresql
+    #     restart: unless-stopped
+
+volumes:
+    app-data:
+    # postgres-data:
