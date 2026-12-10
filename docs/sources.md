@@ -2,42 +2,47 @@
 
 This register records, for each source, how Cheap Storage may get its data. ADR-0002 sets the rule:
 
-1. Scrape a source only when its terms allow it.
-2. If its terms ban scraping, use its official API.
+1. Scrape a source only when its terms allow it. Terms that say nothing about automated access or copying count as allowing it.
+2. If its terms ban scraping or copying, use its official API. An affiliate network's product feed counts as an official API.
 3. If it has no official API, leave it out.
 
-A source whose terms say nothing about automated access has not allowed scraping. This register treats such terms as **silent** and does not scrape. An affiliate network's product feed counts as an official API. Where a position is unclear, the entry says so rather than guessing.
+A scraper stays inside the source's `robots.txt`, honours any crawl delay, and never gets around bot protection. Where a position is unclear, the entry says so rather than guessing.
+
+Joshua is the only user for now, so "Show publicly?" records what would apply if the app went public. It doesn't limit personal use.
 
 This first pass covers UK sources. Every entry was checked on **2026-12-10** by reading the live terms, `robots.txt` and developer or affiliate pages. Re-check an entry before you build its importer, and update its date.
 
 ## Summary
 
-| Source           | Terms on automated access                        | Official API or feed                                       | Access method                                                 | Show publicly?                                  |
-| ---------------- | ------------------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------- |
-| pricepergig      | Banned without written permission                | Yes: free PostgREST API, no key                            | **API**, private use only                                     | No, unless pricepergig gives written permission |
-| eBay UK          | Banned without eBay's permission                 | Yes: Browse API (developer account, partner approval)      | **API** (Browse)                                              | Yes, with conditions                            |
-| Amazon UK        | Banned without written consent                   | Creators API (needs Associates final acceptance)           | **Excluded for now**: API not reachable yet                   | Only under the Associates licence               |
-| Scan             | Silent                                           | No API; Awin affiliate programme, feed unconfirmed         | **Pending**: Awin feed if there is one, else excluded         | With conditions (Awin)                          |
-| Overclockers UK  | Silent                                           | No API; Awin affiliate programme, feed unconfirmed         | **Pending**: Awin feed if there is one, else excluded         | With conditions (Awin)                          |
-| CCL              | Unknown: terms unreadable (Cloudflare 403)       | None confirmed                                             | **Excluded**: terms and channel unverified                    | Unclear                                         |
-| Ebuyer           | Copying or downloading banned without permission | None confirmed (Partnerize programme unverified)           | **Excluded**                                                  | No                                              |
-| CeX              | Silent; claims its data compilations             | No (its internal API is undocumented)                      | **Excluded**                                                  | No                                              |
-| Bargain Hardware | Silent                                           | No API; Tradedoubler affiliate programme, feed unconfirmed | **Pending**: Tradedoubler feed if there is one, else excluded | With conditions (Tradedoubler)                  |
-| HotUKDeals       | Reuse banned without authorisation               | No public API; deals RSS not licensed                      | **Excluded**                                                  | No                                              |
-| Gumtree          | Banned without express written permission        | No read API                                                | **Excluded**                                                  | No                                              |
+| Source           | Terms on automated access                        | Official API or feed                                  | Access method                                            | Show publicly?                                  |
+| ---------------- | ------------------------------------------------ | ----------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------- |
+| pricepergig      | Banned without written permission                | Yes: free PostgREST API, no key                       | **API**, personal use                                    | No, unless pricepergig gives written permission |
+| eBay UK          | Banned without eBay's permission                 | Yes: Browse API (developer account, partner approval) | **API** (Browse), once the developer account is approved | Yes, with conditions                            |
+| Amazon UK        | Banned without written consent                   | Creators API (needs Associates final acceptance)      | **Excluded for now**: revisit later                      | Only under the Associates licence               |
+| Scan             | Silent                                           | No API; Awin affiliate programme                      | **Scrape** category pages                                | Not decided                                     |
+| Overclockers UK  | Silent                                           | No API; Awin affiliate programme                      | **Scrape** category pages                                | Not decided                                     |
+| Bargain Hardware | Silent                                           | No API; Tradedoubler affiliate programme              | **Scrape** category pages, 10 s apart                    | Not decided                                     |
+| CCL              | Not read: behind a Cloudflare challenge          | None confirmed                                        | **Excluded**: not pursued                                | Unclear                                         |
+| Ebuyer           | Copying or downloading banned without permission | None confirmed (Partnerize programme unverified)      | **Excluded**                                             | No                                              |
+| CeX              | Silent; claims its data compilations             | No (its internal API is undocumented)                 | **Excluded**, pending Joshua's call                      | No                                              |
+| HotUKDeals       | Reuse banned without authorisation               | No public API; deals RSS not licensed                 | **Excluded**                                             | No                                              |
+| Gumtree          | Banned without express written permission        | No read API                                           | **Excluded**                                             | No                                              |
 
-No source is scraped. Today the only usable sources are the pricepergig API and the eBay Browse API, and the eBay API needs an account first.
+## Decisions
 
-## Decisions for a human
+Joshua made these on 2026-12-10:
 
-1. **pricepergig and friends.** Its API is "for individual personal use only". Showing its data to a few friends may already go beyond that. Decide whether to ask pricepergig (legal@pricepergig.com) for written permission, or to keep its data on one person's view only.
-2. **eBay developer account.** The Browse API needs an eBay developer account and app keys. Production use of the Buy APIs also needs an application through the eBay Partner Network, and eBay doesn't guarantee approval.
-3. **eBay next to other retailers.** eBay's API licence says eBay content "may not be co-mingled or combined with non-eBay Content" and must be "visually isolated from third-party listings". A single price-per-TB ranking across eBay and other retailers probably breaks this. Decide how the UI separates eBay listings.
-4. **Amazon.** The Creators API needs an Amazon Associates UK account with final acceptance: three qualifying sales in 180 days, from a publicly available site. Its licence also bars sending traffic to other retailers. Revisit Amazon when the site goes public. Amazon listings still reach us through pricepergig's API, under pricepergig's personal-use terms.
-5. **Affiliate accounts for Scan, Overclockers and Bargain Hardware.** Their terms are silent on scraping, so only an affiliate feed fits the rule. Joining needs an Awin publisher account for Scan and Overclockers, and a Tradedoubler publisher account for Bargain Hardware. Each needs a website and the merchant's approval. Whether a product feed comes with approval is visible only after joining. Bargain Hardware pays no commission on standalone drives or RAM.
-6. **Silent terms.** This register reads "silent" as "not allowed". If you would rather treat silent terms as permission, Scan, Overclockers and Bargain Hardware become scrapable within their `robots.txt`. CeX would too, but its terms claim its data compilations.
-7. **CCL.** Its terms and affiliate page sit behind a Cloudflare challenge. Someone needs to read them in a normal browser, or ask CCL.
-8. **Written permission.** CeX, HotUKDeals, Gumtree and Ebuyer could each be asked for written permission. Without it they stay excluded.
+- **pricepergig.** Joshua is the only user, which fits its personal-use terms. Keep using it.
+- **eBay.** Joshua is applying for an eBay developer account.
+- **Amazon.** Revisit later.
+- **Silent terms.** They count as allowing scraping, so Scan, Overclockers and Bargain Hardware are scraped. The affiliate programmes aren't needed.
+- **CCL.** Not pursued. Its terms sit behind a Cloudflare challenge, which also blocks automated clients, so it stays excluded.
+
+Still open:
+
+1. **eBay next to other retailers.** eBay's API licence says eBay content "may not be co-mingled or combined with non-eBay Content" and must be "visually isolated from third-party listings". So listings from the Browse API can't sit in one price-sorted table with other retailers. pricepergig's eBay UK rows come under pricepergig's terms, not eBay's API licence, so they can go in the shared view.
+2. **CeX.** Its terms say nothing about scraping, but they claim its "data compilations". Its `robots.txt` blocks `/buy` and search, and its pages are built by JavaScript from an undocumented internal API. It stays excluded unless Joshua decides otherwise.
+3. **Written permission.** HotUKDeals, Gumtree and Ebuyer could each be asked for written permission. Without it they stay excluded.
 
 ## pricepergig
 
@@ -51,8 +56,8 @@ No source is scraped. Today the only usable sources are the pricepergig API and 
     - Data "must not be used to develop, train, or improve machine learning models, large language models, or related technology".
     - The UK marketplaces are only `amazon.co.uk` and `ebay.co.uk`.
 - **Coverage.** The `technology` values are HDD, SSD, Flash Drive, Memory Card and Tape Storage. **It has no RAM.**
-- **Access method.** API, for personal use. Respect 30 requests a minute and 50 rows a request. Keep rows for at most 24 hours. Show `url` unchanged.
-- **Show publicly?** No. Anything beyond personal use needs written permission. pricepergig's [Partner Program](https://pricepergig.com/en/articles/partner-program) is a revenue share for promoting the site, not a data licence. Whether a few friends count as "individual personal use" is unclear.
+- **Access method.** API, for personal use. Joshua is the only user. Respect 30 requests a minute and 50 rows a request. Keep rows for at most 24 hours. Show `url` unchanged.
+- **Show publicly?** No. Anything beyond personal use needs written permission. pricepergig's [Partner Program](https://pricepergig.com/en/articles/partner-program) is a revenue share for promoting the site, not a data licence. Sharing it with other people would need that permission.
 - **Checked.** 2026-12-10.
 
 ## eBay UK
@@ -70,7 +75,7 @@ No source is scraped. Today the only usable sources are the pricepergig API and 
     - eBay content "may not be co-mingled or combined with non-eBay Content" and must be visually isolated from third-party listings.
     - Don't use eBay content to compete with eBay, to "suggest or model prices", or to train ML models.
     - The eBay Partner Network is optional for basic use and needed to earn commission (`affiliateCampaignId` in `X-EBAY-C-ENDUSERCTX`).
-- **Access method.** Browse API.
+- **Access method.** Browse API, once Joshua's developer account is approved. Keep Browse listings apart from other sources' listings in the UI.
 - **Show publicly?** Yes, with conditions: six-hour freshness, ended listings removed, and eBay listings shown apart from other retailers'.
 - **Unclear.** Whether we need Partner Network approval before using Browse in production. Whether a cross-retailer comparison counts as competing with eBay.
 - **Checked.** 2026-12-10.
@@ -88,7 +93,7 @@ No source is scraped. Today the only usable sources are the pricepergig API and 
     - Show a timestamp and disclaimer next to prices refreshed less often than hourly.
     - The site's principal purpose must be advertising Amazon, and Program Content must not direct traffic to other retailers' sites. That conflicts with a comparison site.
     - The `condition` search parameter accepts only Any or New. Used offers would need filtering on our side.
-- **Access method.** Excluded for now. Scraping is banned, and the Creators API is not reachable without a public site and three qualifying sales.
+- **Access method.** Excluded for now; Joshua will revisit it. Scraping is banned, and the Creators API is not reachable without a public site and three qualifying sales. Amazon UK listings still arrive through pricepergig's API.
 - **Show publicly?** Only under the Associates licence, and possibly not next to other retailers.
 - **Unclear.** No official page gives the PA-API retirement date. Whether a site that compares Amazon with other retailers can meet the "principal purpose" clause.
 - **Checked.** 2026-12-10.
@@ -98,8 +103,8 @@ No source is scraped. Today the only usable sources are the pricepergig API and 
 - **Terms on automated access.** Silent. Scan publishes [terms of sale](https://www.scan.co.uk/terms-and-conditions) and [business terms](https://www.scan.co.uk/terms-and-conditions/business), but no website terms of use. Neither covers robots, scraping or copying content or prices.
 - **robots.txt.** [`robots.txt`](https://www.scan.co.uk/robots.txt) has `User-agent: *` with only `Disallow: /et/`. Category, product and search pages are allowed. It blocks Dynamite Data, a price-monitoring firm, entirely.
 - **Official API or feed.** No developer API. An [affiliate programme](https://www.scan.co.uk/affiliate-program) runs on Awin, programme 15473. It needs an Awin publisher account and Scan's approval. Neither page says whether a product feed comes with it. Commission is 1%, with a 30-day cookie. Only promotional material authorised by Scan may be used.
-- **Access method.** Pending. Use the Awin product feed if approval gives one. Otherwise excluded.
-- **Show publicly?** With conditions, as an approved Awin publisher.
+- **Access method.** Scrape category pages, such as `/shop/computer-hardware/solid-state-drives/all`, within `robots.txt`. There is no crawl delay, so keep to a polite rate. Product listings carry only about 25 KB of HTML, so prices may load through JavaScript; check before you build the importer.
+- **Show publicly?** Not decided. The terms are silent, so that needs a fresh decision before the app goes public.
 - **Used stock.** Clearance listings for SSDs, RAM and hard drives. No open-box category for storage or RAM.
 - **Checked.** 2026-12-10.
 
@@ -108,17 +113,17 @@ No source is scraped. Today the only usable sources are the pricepergig API and 
 - **Terms on automated access.** Silent. The [terms and conditions](https://www.overclockers.co.uk/terms-and-conditions.html) cover sales only. The only copyright text is the footer, "Copyright © 2026 OCUK Limited".
 - **robots.txt.** [`robots.txt`](https://www.overclockers.co.uk/robots.txt) disallows `/search`, `/contentsearch` and filter parameters (`prefn*`, `prefv*`, `pmin`, `pmax`, `srule`, `src`). Category and product pages are allowed.
 - **Official API or feed.** No developer API. An [affiliate programme](https://www.overclockers.co.uk/affiliate-program.html) runs on Awin, programme 28821. It needs an Awin publisher account and approval. Its pages mention a link builder, banners and emails, but no product feed. Commission is 1–2%, with a 30-day cookie. The programme terms page on Awin returned 404.
-- **Access method.** Pending. Use the Awin product feed if approval gives one. Otherwise excluded.
-- **Show publicly?** With conditions, as an approved Awin publisher.
+- **Access method.** Scrape category pages, such as `/pc-components/computer-storage/...` and `/clearance/memory`, within `robots.txt`. Don't use `/search` or the filter parameters. There is no crawl delay, so keep to a polite rate.
+- **Show publicly?** Not decided. The terms are silent, so that needs a fresh decision before the app goes public.
 - **Used stock.** Yes: "B GRADE" clearance items, including RAM and storage.
 - **Checked.** 2026-12-10.
 
 ## CCL
 
-- **Terms on automated access.** Unknown. Every CCL page except `robots.txt` returned 403 behind a Cloudflare challenge, including the terms and the affiliate page.
+- **Terms on automated access.** Not read. Every CCL page except `robots.txt` returned 403 behind a Cloudflare challenge, including the terms and the affiliate page.
 - **robots.txt.** [`robots.txt`](https://www.cclonline.com/robots.txt) disallows `/search`, `/comparison`, `/configurators/` and price and attribute filters. Category and product pages are allowed. The Cloudflare challenge blocks plain HTTP clients anyway.
 - **Official API or feed.** None confirmed. Awin merchant 33037 is "not active". Third-party lists mention programmes on Impact and MCANISM; unverified.
-- **Access method.** Excluded until someone reads the terms and finds an official channel.
+- **Access method.** Excluded. Joshua decided not to pursue it. The Cloudflare challenge blocks automated clients, and we don't get around bot protection.
 - **Show publicly?** Unclear.
 - **Checked.** 2026-12-10.
 
@@ -137,7 +142,7 @@ No source is scraped. Today the only usable sources are the pricepergig API and 
 - **Terms on automated access.** Silent on scraping. The [terms](https://uk.webuy.com/site/terms), §11.1, say all content, "such as text, graphics, … data compilations, and software, is the property of CeX or its content suppliers". The page is rendered by JavaScript. The text was read through the content endpoint the page itself calls.
 - **robots.txt.** [`robots.txt`](https://uk.webuy.com/robots.txt) disallows `/buy`, `/search*?stext=`, `/*search*?page=`, `/user`, `/basket` and `/_nuxt`.
 - **Official API or feed.** No. The site calls an undocumented internal API (`wss2.cex.uk.webuy.io`), which is not an official API. No developer portal and no affiliate programme were found.
-- **Access method.** Excluded.
+- **Access method.** Excluded, pending Joshua's call. Its terms are silent on scraping, but its pages are built from an undocumented internal API, and `robots.txt` blocks `/buy` and search.
 - **Show publicly?** No.
 - **Checked.** 2026-12-10.
 
@@ -149,8 +154,8 @@ No source is scraped. Today the only usable sources are the pricepergig API and 
     - It disallows `/catalogsearch/`, `/catalog/category/view/` and query parameters such as `?q=`, `?price=` and `?order=`.
     - AI crawlers are blocked entirely.
 - **Official API or feed.** No developer API. An affiliate programme runs on Tradedoubler, programme 393448. It lists price comparison as an allowed media type and allows deep links. It needs a Tradedoubler publisher account, a website and approval. No product feed is confirmed. "As of November 2025, commission is not payable" on standalone RAM, HDD and SSD product groups.
-- **Access method.** Pending. Use the Tradedoubler feed if approval gives one. Otherwise excluded.
-- **Show publicly?** With conditions, as an approved publisher that keeps prices "accurate and up to date".
+- **Access method.** Scrape category pages within `robots.txt`, at most one request every 10 seconds (`Crawl-delay: 10`). Don't use `/catalogsearch/`, `/catalog/category/view/` or the query parameters it disallows. The data must not train AI models (`ai-train=no`).
+- **Show publicly?** Not decided. The terms are silent, so that needs a fresh decision before the app goes public.
 - **Used stock.** Yes. The whole range is refurbished.
 - **Checked.** 2026-12-10.
 
