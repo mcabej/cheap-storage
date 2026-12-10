@@ -1,0 +1,45 @@
+# This workflow runs on pull_request_target, so the gate, this file, bin/check-deps, and dependencies.allow.json
+# all come from the pull request's base commit, the commit on the base branch that the pull request targets.
+# The pull request's composer.json and package.json are fetched as files through the GitHub API and read as
+# data. Nothing from the pull request is checked out or executed, which is why pull_request_target is safe here
+# and why a pull request cannot edit the check that judges it.
+name: dependency-gate
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: dependency-gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out the pull request's base commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Fetch the pull request's manifests as files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir .pr-manifests
+          for file in composer.json package.json; do
+            gh api "repos/${GITHUB_REPOSITORY}/contents/${file}?ref=${HEAD_SHA}" -H 'Accept: application/vnd.github.raw+json' > ".pr-manifests/${file}"
+          done
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+        with:
+          php-version: '8.4'
+          tools: none
+          coverage: none
+
+      - name: Run the base commit's gate against the pull request's manifests
+        run: php bin/check-deps --root=.pr-manifests --allowlist=dependencies.allow.json

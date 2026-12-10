@@ -1,0 +1,12 @@
+dependencies.allow.json @mcabej
+bin/check-deps @mcabej
+composer.json @mcabej
+package.json @mcabej
+.npmrc @mcabej
+.claude/settings.json @mcabej
+.github/CODEOWNERS @mcabej
+.github/workflows/ @mcabej
+.github/workflows/dependency-gate.yml @mcabej
+Dockerfile @mcabej
+docker/ @mcabej
+compose.yaml @mcabej

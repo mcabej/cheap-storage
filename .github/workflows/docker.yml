@@ -1,0 +1,184 @@
+name: docker
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          load: true
+          tags: app-template:ci
+          build-args: |
+            APP_NAME=CiProduct
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Generate an app key
+        run: echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+
+      - name: Check the web role exits before artisan when APP_URL has no scheme
+        run: |
+          docker run -d --name no-url -e APP_KEY -e APP_ENV=production -e APP_DEBUG=false -e APP_URL=example.com app-template:ci
+          code="$(timeout 15 docker wait no-url || echo running)"
+          if [ "$code" = running ] || [ "$code" = 0 ]; then
+            echo "The web container with APP_URL=example.com is \"$code\" after 15 seconds, not stopped with a non-zero status." >&2
+            exit 1
+          fi
+          if ! docker logs no-url 2>&1 | grep -q APP_URL; then
+            echo "The container logs do not mention APP_URL." >&2
+            exit 1
+          fi
+
+      # APP_NAME stays unset at runtime, so a CiProduct title can only come from the build argument.
+      - name: Start the web role with SSR
+        run: |
+          docker run -d --name web -p 8080:8080 \
+            -e APP_KEY \
+            -e APP_ENV=production \
+            -e APP_DEBUG=false \
+            -e APP_URL=https://ci.test \
+            -e INERTIA_SSR_ENABLED=true \
+            app-template:ci
+
+      - name: Check the app renders on the server with the built-in name
+        run: |
+          for attempt in $(seq 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:8080/up && break
+            sleep 2
+          done
+          curl -fsS -o /dev/null http://127.0.0.1:8080/
+          for attempt in $(seq 10); do
+            html="$(curl -fsS http://127.0.0.1:8080/login)"
+            if printf '%s' "$html" | grep -q 'Log in to your account'; then
+              printf '%s' "$html" | grep -o '<title[^>]*>[^<]*</title>' | grep -q CiProduct && exit 0
+              echo "The server-rendered <title> does not contain CiProduct." >&2
+              printf '%s' "$html" | grep -o '<title[^>]*>[^<]*</title>' >&2
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "The login page was not server-rendered." >&2
+          exit 1
+
+      - name: Check generated URLs come from APP_URL and not from the Host header
+        run: |
+          location="$(curl -sI http://127.0.0.1:8080/dashboard | tr -d '\r' | awk 'tolower($1) == "location:" { print $2 }')"
+          if [ "$location" != https://ci.test/login ]; then
+            echo "GET /dashboard redirected to \"$location\", not to https://ci.test/login." >&2
+            exit 1
+          fi
+          curl -fsS -o /dev/null -H 'Host: evil.example' http://127.0.0.1:8080/login
+          if [ "$(curl -s -H 'Host: evil.example' http://127.0.0.1:8080/login | grep -c evil.example)" != 0 ]; then
+            echo "The login page contains the Host header value evil.example." >&2
+            exit 1
+          fi
+
+      - name: Check the ssr role restarts its renderer and stops cleanly
+        run: |
+          docker run -d --name ssr -p 13714:13714 -e CONTAINER_ROLE=ssr app-template:ci
+          for attempt in $(seq 15); do
+            curl -fsS -o /dev/null http://127.0.0.1:13714/health && break
+            sleep 1
+          done
+          curl -fsS -o /dev/null http://127.0.0.1:13714/health
+          curl -sS -X POST -o /dev/null http://127.0.0.1:13714/shutdown || true
+          for attempt in $(seq 20); do
+            curl -fsS -o /dev/null http://127.0.0.1:13714/health 2>/dev/null && break
+            sleep 0.5
+          done
+          if ! curl -fsS -o /dev/null http://127.0.0.1:13714/health; then
+            echo "The renderer did not answer again within 10 seconds of POST /shutdown." >&2
+            exit 1
+          fi
+          starts="$(docker logs ssr 2>&1 | grep -c 'Inertia SSR server started')"
+          if [ "$starts" -lt 2 ]; then
+            echo "The renderer logged $starts start, not a second one after POST /shutdown." >&2
+            exit 1
+          fi
+          docker stop -t 5 ssr
+          code="$(docker inspect -f '{{.State.ExitCode}}' ssr)"
+          if [ "$code" != 0 ]; then
+            echo "The ssr container exited with status $code after docker stop, not 0." >&2
+            exit 1
+          fi
+
+      - name: Start the stack with Docker Compose
+        run: |
+          cp .env.example .env
+          sed -i \
+            -e "s|^APP_KEY=.*|APP_KEY=$APP_KEY|" \
+            -e 's|^APP_ENV=.*|APP_ENV=production|' \
+            -e 's|^APP_DEBUG=.*|APP_DEBUG=false|' \
+            -e 's|^APP_URL=.*|APP_URL=http://ci.test|' \
+            -e 's|^COMPOSE_PROJECT_NAME=.*|COMPOSE_PROJECT_NAME=ci|' \
+            -e 's|^APP_PORT=.*|APP_PORT=8090|' \
+            .env
+          docker tag app-template:ci ci-app
+          docker compose up -d --no-build
+          for attempt in $(seq 60); do
+            curl -fsS -o /dev/null http://127.0.0.1:8090/up && break
+            sleep 2
+          done
+
+      - name: Check the stack keeps its data on the volume and its workers up
+        run: |
+          curl -fsS -o /dev/null http://127.0.0.1:8090/up
+          docker compose exec -T web test -s /app-data/database.sqlite
+          link="$(docker compose exec -T web readlink /app/public/storage)"
+          if [ "$link" != /app-data/storage/app/public ]; then
+            echo "public/storage points at \"$link\", not the volume." >&2
+            exit 1
+          fi
+          sleep 5
+          for service in worker scheduler; do
+            container="$(docker compose ps -q "$service")"
+            state="$(docker inspect -f '{{.State.Status}}' "$container")"
+            restarts="$(docker inspect -f '{{.RestartCount}}' "$container")"
+            if [ "$state" != running ] || [ "$restarts" != 0 ]; then
+              echo "The $service container is $state with $restarts restarts after 5 seconds." >&2
+              exit 1
+            fi
+          done
+          for check in 'worker queue:work' 'scheduler schedule:work'; do
+            set -- $check
+            if ! docker compose top "$1" | grep -q "$2"; then
+              echo "No $2 process is running in the $1 container." >&2
+              docker compose top "$1" >&2
+              exit 1
+            fi
+          done
+
+      - name: Show container logs
+        if: failure()
+        run: |
+          for container in no-url web ssr; do
+            echo "::group::$container"
+            docker logs "$container" || true
+            echo "::endgroup::"
+          done
+          docker compose logs || true
+
+      - name: Stop the Compose stack
+        if: always()
+        run: docker compose down -v || true
