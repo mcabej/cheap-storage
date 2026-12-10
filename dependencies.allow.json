@@ -51,6 +51,7 @@
         "@vitejs/plugin-react": "React support for Vite.",
         "babel-plugin-react-compiler": "React Compiler, applied through Babel at build time.",
         "class-variance-authority": "Component variants in shadcn/ui components.",
+        "cn": "Class-name merging imported by shadcn/ui v4 components such as table and pagination.",
         "clsx": "Class name joining in the cn() helper.",
         "concurrently": "Fallback process runner for php artisan dev when @laravel/multiplex is not installed.",
         "input-otp": "One-time code input behind the shadcn/ui input-otp component, used for two-factor login.",
