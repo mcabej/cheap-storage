@@ -6,19 +6,19 @@ These rules apply to every change in this repository.
 
 This project uses Laravel 13, Inertia v3, React 19 with TypeScript, shadcn/ui, Tailwind CSS v4, Fortify, Pest, Pint, Larastan, and Wayfinder. Use what is here. Do not add a different framework, ORM, auth library, UI kit, state library, HTTP client, or CSS approach.
 
-## A human decides dependencies
+## Adding dependencies
 
-Do not run `composer require`, `composer remove`, `npm uninstall`, or any `npm install`, `npm i`, or `npm add` with a package argument. A bare `npm install` after a pull is fine, but Claude Code will prompt for it. Do not edit `dependencies.allow.json`. When a task seems to need a new package, stop. Name the package and the reason, and ask the human. Only a human adds an entry to `dependencies.allow.json`.
+Add a package when a task needs it, without asking first. Prefer what is already installed, and keep to the stack above.
 
-A new dependency lands in two pull requests. The human merges the allowlist entry first, in a pull request of its own. The pull request that adds the package comes second. The `dependency-gate` check runs the gate and allowlist from the pull request's base commit against the pull request's manifests and cannot be edited by the pull request it checks, so a pull request that adds a package and its allowlist entry together fails. A change to `bin/check-deps` also lands before any pull request that relies on it.
+Every direct dependency needs an entry in `dependencies.allow.json` that says what it is for. A new dependency lands in two pull requests. The `dependency-gate` check runs the gate and allowlist from the pull request's base commit against the pull request's manifests and cannot be edited by the pull request it checks, so a pull request that adds a package and its allowlist entry together fails. Open the allowlist entry as a pull request of its own and merge it once its checks pass. Then add the package in the pull request that needs it. A change to `bin/check-deps` also lands before any pull request that relies on it.
 
 Never pin a version to `latest`. `bin/check-deps` fails `composer ci:check` when a direct dependency is missing from `dependencies.allow.json` or its version is not a plain version constraint.
 
 ## UI primitives come from shadcn
 
-Before you add a component, run `npx shadcn@4 view <name>` and read the `dependencies` list of the registry item it prints. Every entry is an npm package that `npx shadcn@4 add <name>` installs. If the list names a package that is in neither `package.json` nor `dependencies.allow.json`, stop. Name the package and the reason, and ask the human. This kit has the `@radix-ui/*` packages, so the `radix-ui` umbrella package counts as new. When every entry is in `package.json` or `dependencies.allow.json`, run `npx shadcn@4 add <name>`, which writes the component to `resources/js/components/ui` and installs any allowlisted package it needs. If `add` has installed a package that is not in `dependencies.allow.json`, run `git checkout -- package.json package-lock.json`, delete the component files it generated, run `npm ci`, and then ask. Do not hand-write buttons, dialogs, inputs, or any other component that shadcn provides. Theme tokens live in `resources/css/app.css`.
+Add components with `npx shadcn@4 add <name>`, which writes them to `resources/js/components/ui` and installs the npm packages the registry item lists. Run `npx shadcn@4 view <name>` first to see those packages, and allowlist any new one as above. When `add` asks to overwrite a component the kit already has, such as `button.tsx`, answer no, and leave out any package that only the overwritten version would have used. `add` uses pnpm because the kit ships `pnpm-workspace.yaml`, so afterwards delete `pnpm-lock.yaml`, then run `npm install` so that `package-lock.json` records the change. Do not hand-write buttons, dialogs, inputs, or any other component that shadcn provides. Theme tokens live in `resources/css/app.css`.
 
-The packages the command tries to install include `radix-ui` and `@radix-ui/*`, `react-hook-form`, `zod`, `recharts`, `react-day-picker`, `cmdk`, and `vaul`. Inertia's `useForm` hook and `<Form>` component are the form layer, so do not add the shadcn `form` component.
+Inertia's `useForm` hook and `<Form>` component are the form layer, so do not add the shadcn `form` component.
 
 ## Read before you work
 
@@ -51,6 +51,7 @@ The deploy target is the `Dockerfile`, which runs FrankenPHP. Do not add Vercel 
 ## Where this file overrides the Boost guidelines below
 
 - Documentation files. Write to `CONTEXT.md`, `LEARNINGS.md`, and `docs/adr/` without being asked. Boost says to create documentation only when the user asks, and that still holds for every other file.
+- Dependencies. Add packages without asking, as "Adding dependencies" says. Boost says not to change the application's dependencies without approval.
 - Running tests. Run the full suite yourself with `composer ci:check` before you call work done. Boost says to ask the user to run the complete suite. Do not ask.
 - HTTP clients. Never add Axios or any other HTTP client. Boost says Axios can be installed separately. Inertia's built-in client is the HTTP layer.
 - Pint. `composer ci:check` runs `pint --test` so that unformatted code fails the check, and that is expected. Boost says not to run `pint --test` by hand, and that still holds. Fix formatting with `vendor/bin/pint --dirty`.
