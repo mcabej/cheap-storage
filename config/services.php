@@ -18,6 +18,12 @@ return [
         'key' => env('POSTMARK_API_KEY'),
     ],
 
+    'pricepergig' => [
+        'url' => env('PRICEPERGIG_URL', 'https://api.pricepergig.com'),
+        // Their API allows 30 requests a minute. 2.5 seconds apart keeps a refresh at 24.
+        'milliseconds_between_requests' => (int) env('PRICEPERGIG_MILLISECONDS_BETWEEN_REQUESTS', 2500),
+    ],
+
     'resend' => [
         'key' => env('RESEND_API_KEY'),
     ],
