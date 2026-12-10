@@ -38,10 +38,15 @@ class PricepergigAdapter implements SourceAdapter
         'New' => Condition::New,
         'Used' => Condition::Used,
         'Refurbished' => Condition::Refurbished,
+        // eBay's "Open Box" items have been opened, so they are not new.
+        'Open Box' => Condition::Used,
     ];
 
-    private const array MARKET_CURRENCY_SYMBOLS = [
-        'uk' => '£',
+    /**
+     * The currency values a Market's rows carry. Amazon UK rows say "£" and eBay UK rows say "GBP".
+     */
+    private const array MARKET_CURRENCIES = [
+        'uk' => ['£', 'GBP'],
     ];
 
     public function fetchPage(?string $cursor): ListingPage
@@ -108,7 +113,7 @@ class PricepergigAdapter implements SourceAdapter
 
         if ($marketCode === null || $technology === null || $condition === null
             || $capacityGb <= 0 || $price <= 0
-            || ($row['currency'] ?? null) !== self::MARKET_CURRENCY_SYMBOLS[$marketCode]
+            || ! in_array($row['currency'] ?? null, self::MARKET_CURRENCIES[$marketCode], true)
             || ! is_string($url) || $url === '' || ! is_string($title) || $title === '' || ! isset($row['id'])) {
             return null;
         }

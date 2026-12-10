@@ -59,13 +59,15 @@ it('fills the listings table from pricepergig on a fresh install', function () {
     Http::preventStrayRequests();
     Http::fake([PRICEPERGIG_DRIVES => Http::response([
         pricepergigRow(101),
-        pricepergigRow(102, ['technology' => 'SSD', 'condition' => 'Refurbished', 'marketplace' => 'ebay.co.uk', 'capacity_gb' => 1600.0, 'price' => 421.93]),
+        pricepergigRow(102, ['technology' => 'SSD', 'condition' => 'Refurbished', 'marketplace' => 'ebay.co.uk', 'currency' => 'GBP', 'capacity_gb' => 1600.0, 'price' => 421.93]),
+        pricepergigRow(103, ['condition' => 'Open Box', 'marketplace' => 'ebay.co.uk', 'currency' => 'GBP']),
     ])]);
     $this->freezeSecond();
 
     $this->artisan('source:refresh')->assertSuccessful();
 
-    expect(Listing::query()->count())->toBe(2);
+    expect(Listing::query()->count())->toBe(3)
+        ->and(Listing::query()->where('external_id', '103')->value('condition'))->toBe(Condition::Used);
 
     $ssd = Listing::query()->where('external_id', '102')->sole();
     expect($ssd->technology)->toBe(Technology::Ssd)
