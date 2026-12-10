@@ -24,7 +24,7 @@ This first pass covers UK sources. Every entry was checked on **2026-12-10** by 
 | Bargain Hardware | Silent                                           | No API; Tradedoubler affiliate programme              | **Scrape** category pages, 10 s apart                    | Not decided                                     |
 | CCL              | Not read: behind a Cloudflare challenge          | None confirmed                                        | **Excluded**: not pursued                                | Unclear                                         |
 | Ebuyer           | Copying or downloading banned without permission | None confirmed (Partnerize programme unverified)      | **Excluded**                                             | No                                              |
-| CeX              | Silent; claims its data compilations             | No (its internal API is undocumented)                 | **Excluded**, pending Joshua's call                      | No                                              |
+| CeX              | Silent; claims its data compilations             | No (its internal API is undocumented)                 | **Scrape** the JSON its product pages load               | No                                              |
 | HotUKDeals       | Reuse banned without authorisation               | No public API; deals RSS not licensed                 | **Excluded**                                             | No                                              |
 | Gumtree          | Banned without express written permission        | No read API                                           | **Excluded**                                             | No                                              |
 
@@ -36,13 +36,13 @@ Joshua made these on 2026-12-10:
 - **eBay.** Joshua is applying for an eBay developer account.
 - **Amazon.** Revisit later.
 - **Silent terms.** They count as allowing scraping, so Scan, Overclockers and Bargain Hardware are scraped. The affiliate programmes aren't needed.
+- **CeX.** Added. Its terms are silent on scraping, so it is scraped like Scan, Overclockers and Bargain Hardware.
 - **CCL.** Not pursued. Its terms sit behind a Cloudflare challenge, which also blocks automated clients, so it stays excluded.
 
 Still open:
 
 1. **eBay next to other retailers.** eBay's API licence says eBay content "may not be co-mingled or combined with non-eBay Content" and must be "visually isolated from third-party listings". So listings from the Browse API can't sit in one price-sorted table with other retailers. pricepergig's eBay UK rows come under pricepergig's terms, not eBay's API licence, so they can go in the shared view.
-2. **CeX.** Its terms say nothing about scraping, but they claim its "data compilations". Its `robots.txt` blocks `/buy` and search, and its pages are built by JavaScript from an undocumented internal API. It stays excluded unless Joshua decides otherwise.
-3. **Written permission.** HotUKDeals, Gumtree and Ebuyer could each be asked for written permission. Without it they stay excluded.
+2. **Written permission.** HotUKDeals, Gumtree and Ebuyer could each be asked for written permission. Without it they stay excluded.
 
 ## pricepergig
 
@@ -142,8 +142,12 @@ Still open:
 - **Terms on automated access.** Silent on scraping. The [terms](https://uk.webuy.com/site/terms), §11.1, say all content, "such as text, graphics, … data compilations, and software, is the property of CeX or its content suppliers". The page is rendered by JavaScript. The text was read through the content endpoint the page itself calls.
 - **robots.txt.** [`robots.txt`](https://uk.webuy.com/robots.txt) disallows `/buy`, `/search*?stext=`, `/*search*?page=`, `/user`, `/basket` and `/_nuxt`.
 - **Official API or feed.** No. The site calls an undocumented internal API (`wss2.cex.uk.webuy.io`), which is not an official API. No developer portal and no affiliate programme were found.
-- **Access method.** Excluded, pending Joshua's call. Its terms are silent on scraping, but its pages are built from an undocumented internal API, and `robots.txt` blocks `/buy` and search.
-- **Show publicly?** No.
+- **Access method.** Scrape. Joshua added CeX on 2026-12-10.
+    - Product pages carry no prices in their HTML. The browser loads each product from `https://wss2.cex.uk.webuy.io/v3/boxes/{id}/detail`, which returns JSON with `boxName`, `categoryName`, `sellPrice` and `outOfStock`. That host's `robots.txt` is empty, so nothing is disallowed. Read that JSON, as the page itself does, at a polite rate. A test request on 2026-12-10 returned 200 with no key.
+    - Find product IDs through the product sitemaps listed in [`sitemap.xml`](https://uk.webuy.com/sitemap.xml). Each one is about 14 MB and covers every category, so filter to storage and RAM. Don't use `/search?stext=` or paginated search pages, which `robots.txt` disallows.
+    - The endpoint is undocumented and can change without notice, so the importer must fail loudly when its shape changes.
+    - A product's ID suffix and name carry its grade, such as A, B or C, which changes the price.
+- **Show publicly?** No. The terms claim CeX's "data compilations", so public display needs CeX's permission. That doesn't limit personal use.
 - **Checked.** 2026-12-10.
 
 ## Bargain Hardware
