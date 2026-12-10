@@ -1,6 +1,6 @@
 # ADR-0001: Laravel with Inertia and React is the stack
 
-- Status: Accepted
+- Status: Accepted. ADR-0004 supersedes the rule that agents stop and ask before they add a package.
 - Date: 2026-10-18
 
 ## Context
