@@ -29,3 +29,9 @@ Append each entry at the end of the file in this format:
 **What happened:** The first live refresh stored 5,338 Amazon UK listings and no eBay UK listings, though pricepergig had about 11,000 eBay UK rows. Amazon UK rows give the currency as `£` and eBay UK rows give it as `GBP`, and the adapter accepted only `£`. eBay UK rows can also have the condition `Open Box`, which the adapter didn't know. Every test passed, because the test rows were copied from an Amazon UK sample.
 **Why it went wrong:** The adapter skips rows it can't map without saying so, and its fixtures came from a sample of one marketplace.
 **Next time:** Before you write an adapter, sample rows from every marketplace or category it covers, and list the distinct values of each field the mapping checks. After the first live refresh, compare the stored counts with the Source's own counts.
+
+## `shadcn add` uses pnpm and offers to replace kit components (2026-12-10)
+
+**What happened:** `npx shadcn@4 add table pagination` installed packages with pnpm, wrote a `pnpm-lock.yaml`, and left `package-lock.json` unchanged. `pagination` lists the registry `button` as a dependency, so `add` also installed the `radix-ui` umbrella package and offered to overwrite the kit's `button.tsx`. The pagination component needs only `buttonVariants` from the kit's button, so `radix-ui` was not needed, and the install had to be undone and redone.
+**Why it went wrong:** The kit ships `pnpm-workspace.yaml`, and shadcn picks pnpm when it sees that file. shadcn installs the npm dependencies of every registry item it resolves, including the items it will not write because the file already exists.
+**Next time:** Answer no when `add` offers to overwrite a kit component, and keep only the packages the written files import. Afterwards delete `pnpm-lock.yaml`, then run `npm install` so that `package-lock.json` records the change.
