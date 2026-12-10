@@ -9,4 +9,5 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('source:refresh')->everySixHours();
-Schedule::command('listings:prune')->hourly();
+// Every minute, so a listing outlives its Source's retention by a minute at most.
+Schedule::command('listings:prune')->everyMinute()->withoutOverlapping();

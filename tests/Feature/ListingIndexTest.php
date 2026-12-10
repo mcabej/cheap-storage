@@ -49,7 +49,23 @@ it('filters by technology, condition, source and capacity', function (array $que
     'source' => [['source' => 'scan'], 'scan'],
     'capacity range' => [['min_tb' => '5', 'max_tb' => '10'], 'hdd'],
     'capacity range, inclusive' => [['min_tb' => '1.5', 'max_tb' => '2', 'technology' => 'ssd'], 'scan'],
+    'maximum capacity only' => [['max_tb' => '1'], 'ssd'],
 ]);
+
+it('treats a zero capacity bound as a bound', function () {
+    Listing::factory()->create(['capacity_gb' => 1000]);
+
+    $this->actingAs(User::factory()->create())
+        ->get(route('listings.index', ['min_tb' => '0', 'max_tb' => '0']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('listings.data', 0));
+});
+
+it('rejects a maximum capacity below the minimum', function () {
+    $this->actingAs(User::factory()->create())
+        ->get(route('listings.index', ['min_tb' => '5', 'max_tb' => '2']))
+        ->assertInvalid(['max_tb']);
+});
 
 it('hides listings from a source that is switched off', function () {
     Listing::factory()->for(Source::factory()->disabled())->create();

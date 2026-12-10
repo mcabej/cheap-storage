@@ -1,9 +1,10 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { ExternalLink } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { index as listingsIndex } from '@/actions/App/Http/Controllers/ListingController';
 import Heading from '@/components/heading';
+import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -151,6 +152,7 @@ export default function ListingsIndex({
     conditions,
     sources,
 }: Props) {
+    const { errors } = usePage().props;
     const [minTb, setMinTb] = useState(filters.min_tb ?? '');
     const [maxTb, setMaxTb] = useState(filters.max_tb ?? '');
 
@@ -254,6 +256,8 @@ export default function ListingsIndex({
                         Reset
                     </Button>
                 </div>
+
+                <InputError message={errors.min_tb ?? errors.max_tb} />
 
                 <p className="text-sm text-muted-foreground">
                     {listings.total === 0

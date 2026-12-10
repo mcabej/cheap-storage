@@ -50,7 +50,7 @@ _Avoid_: sync, import, crawl, scrape (scraping is one way a Source's adapter can
 
 ## Retention
 
-How long a Source's Listings may be kept after a Refresh last saw them. `sources.retention_hours` holds it, and `php artisan listings:prune` deletes Listings older than it every hour. A Source without Retention keeps its Listings until they are removed some other way.
+How long a Source's Listings may be kept after a Refresh last saw them. `sources.retention_hours` holds it, and `php artisan listings:prune` deletes Listings older than it every minute. A Source without Retention keeps its Listings until they are removed some other way.
 
 _Avoid_: TTL, expiry, cache time.
 

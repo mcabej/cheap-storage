@@ -55,6 +55,15 @@ function pricepergig(): Source
     return Source::query()->where('slug', 'pricepergig')->firstOrFail();
 }
 
+/**
+ * Claim a Refresh of pricepergig and run its first job right away, even while the queue is faked.
+ */
+function refreshPricepergig(): void
+{
+    $source = pricepergig();
+    (new RefreshSource($source, (string) $source->claimRefresh()))->handle(app(ListingRecorder::class));
+}
+
 it('fills the listings table from pricepergig on a fresh install', function () {
     Http::preventStrayRequests();
     Http::fake([PRICEPERGIG_DRIVES => Http::response([
@@ -89,7 +98,7 @@ it('stores the pricepergig url unchanged', function () {
     $url = 'https://www.ebay.co.uk/itm/1234?mkcid=1&mkrid=710-53481-19255-0&campid=5339&customid=&toolid=10001';
     Http::fake([PRICEPERGIG_DRIVES => Http::response([pricepergigRow(101, ['url' => $url])])]);
 
-    RefreshSource::dispatchSync(pricepergig());
+    refreshPricepergig();
 
     expect(Listing::query()->sole()->url)->toBe($url);
 });
@@ -98,7 +107,7 @@ it('asks pricepergig for UK HDDs and SSDs, 50 rows at a time in id order', funct
     Http::preventStrayRequests();
     Http::fake([PRICEPERGIG_DRIVES => Http::response([])]);
 
-    RefreshSource::dispatchSync(pricepergig());
+    refreshPricepergig();
 
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.pricepergig.com/drives?'.http_build_query([
         'marketplace' => 'in.(amazon.co.uk,ebay.co.uk)',
@@ -115,7 +124,7 @@ it('follows the last row id to the next page and waits between requests', functi
         ->push(pricepergigRows(51, 3))]);
     Sleep::fake();
 
-    RefreshSource::dispatchSync(pricepergig());
+    refreshPricepergig();
 
     Http::assertSentCount(2);
     Http::assertSent(fn (Request $request): bool => ($request->data()['id'] ?? null) === 'gt.50');
@@ -133,11 +142,14 @@ it('queues the next job from where it stopped after its page budget', function (
     Http::fake([PRICEPERGIG_DRIVES => $sequence]);
     Sleep::fake();
     Queue::fake([RefreshSource::class]);
+    $refreshId = (string) pricepergig()->claimRefresh();
 
-    (new RefreshSource(pricepergig()))->handle(app(ListingRecorder::class));
+    (new RefreshSource(pricepergig(), $refreshId))->handle(app(ListingRecorder::class));
 
     $lastId = (string) (RefreshSource::PAGES_PER_JOB * 50);
-    Queue::assertPushed(RefreshSource::class, fn (RefreshSource $job): bool => $job->cursor === $lastId && $job->source->is(pricepergig()));
+    Queue::assertPushed(RefreshSource::class, fn (RefreshSource $job): bool => $job->cursor === $lastId
+        && $job->refreshId === $refreshId
+        && $job->source->is(pricepergig()));
     expect(pricepergig()->refresh_started_at)->not->toBeNull()
         ->and(pricepergig()->last_refreshed_at)->toBeNull();
 });
@@ -151,10 +163,13 @@ it('skips rows that lack what a listing needs', function () {
         pricepergigRow(4, ['condition' => 'For parts']),
         pricepergigRow(5, ['currency' => '€']),
         pricepergigRow(6, ['url' => '']),
+        pricepergigRow(8, ['url' => '/dp/B08']),
+        pricepergigRow(9, ['url' => 'javascript:alert(1)']),
+        pricepergigRow(10, ['url' => 'https:/dp/B010']),
         pricepergigRow(7, ['technology' => 'Tape Storage']),
     ])]);
 
-    RefreshSource::dispatchSync(pricepergig());
+    refreshPricepergig();
 
     expect(Listing::query()->pluck('external_id')->all())->toBe(['1']);
 });
@@ -166,9 +181,9 @@ it('updates a listing it has seen before instead of adding another', function ()
         ->push([pricepergigRow(1, ['price' => 149.99])])]);
     $this->freezeSecond();
 
-    RefreshSource::dispatchSync(pricepergig());
+    refreshPricepergig();
     $this->travel(6)->hours();
-    RefreshSource::dispatchSync(pricepergig());
+    refreshPricepergig();
 
     $listing = Listing::query()->sole();
     expect($listing->price)->toBe(14999)
@@ -181,8 +196,8 @@ it('never puts pricepergig listings into the price history', function () {
         ->push([pricepergigRow(1)])
         ->push([pricepergigRow(1, ['price' => 149.99])])]);
 
-    RefreshSource::dispatchSync(pricepergig());
-    RefreshSource::dispatchSync(pricepergig());
+    refreshPricepergig();
+    refreshPricepergig();
 
     $this->assertDatabaseEmpty('listing_prices');
 });
@@ -190,19 +205,80 @@ it('never puts pricepergig listings into the price history', function () {
 it('does nothing for a disabled source', function () {
     Http::preventStrayRequests();
     $source = pricepergig();
-    $source->update(['is_enabled' => false, 'refresh_started_at' => now()]);
+    $refreshId = (string) $source->claimRefresh();
+    $source->update(['is_enabled' => false]);
 
-    RefreshSource::dispatchSync($source);
+    RefreshSource::dispatchSync($source, $refreshId);
 
     Http::assertNothingSent();
     expect($source->fresh()?->refresh_started_at)->toBeNull();
 });
 
+it('stops between pages once the source is switched off', function () {
+    Http::preventStrayRequests();
+    Http::fake([PRICEPERGIG_DRIVES => function () {
+        Source::query()->where('slug', 'pricepergig')->update(['is_enabled' => false]);
+
+        return Http::response(pricepergigRows(1, 50));
+    }]);
+    Sleep::fake();
+    Queue::fake([RefreshSource::class]);
+
+    refreshPricepergig();
+
+    Http::assertSentCount(1);
+    Queue::assertNotPushed(RefreshSource::class);
+    expect(pricepergig()->refresh_started_at)->toBeNull();
+});
+
+it('stops a job whose refresh another one has taken over', function () {
+    Http::preventStrayRequests();
+    $source = pricepergig();
+    $staleRefreshId = (string) $source->claimRefresh();
+    $this->travel(Source::STALE_REFRESH_HOURS)->hours();
+    $this->travel(1)->minute();
+    $currentRefreshId = (string) $source->claimRefresh();
+
+    RefreshSource::dispatchSync($source, $staleRefreshId, '500');
+    (new RefreshSource($source, $staleRefreshId))->failed(new RuntimeException('pricepergig is down'));
+
+    Http::assertNothingSent();
+    expect(pricepergig()->refresh_id)->toBe($currentRefreshId)
+        ->and(pricepergig()->refresh_started_at)->not->toBeNull();
+});
+
+it('starts only one refresh when two callers claim the source', function () {
+    $source = pricepergig();
+    $sameSourceLoadedElsewhere = pricepergig();
+
+    expect($source->claimRefresh())->toBeString()
+        ->and($sameSourceLoadedElsewhere->claimRefresh())->toBeNull();
+});
+
+it('queues the next job before its time budget runs out', function () {
+    Http::preventStrayRequests();
+    $sequence = Http::sequence();
+    foreach (range(0, RefreshSource::PAGES_PER_JOB - 1) as $page) {
+        $sequence->push(pricepergigRows($page * 50 + 1, 50));
+    }
+    Http::fake([PRICEPERGIG_DRIVES => $sequence]);
+    $this->freezeSecond();
+    Sleep::fake(syncWithCarbon: true);
+    Queue::fake([RefreshSource::class]);
+
+    refreshPricepergig();
+
+    // Each wait moves the clock 2.5 seconds, so the job starts no page once 30 seconds have passed.
+    $pages = intdiv(RefreshSource::SECONDS_PER_JOB * 1000, 2500) + 1;
+    Http::assertSentCount($pages);
+    Queue::assertPushed(RefreshSource::class, fn (RefreshSource $job): bool => $job->cursor === (string) ($pages * 50));
+});
+
 it('lets the next refresh start after a refresh fails', function () {
     $source = pricepergig();
-    $source->update(['refresh_started_at' => now()]);
+    $refreshId = (string) $source->claimRefresh();
 
-    (new RefreshSource($source))->failed(new RuntimeException('pricepergig is down'));
+    (new RefreshSource($source, $refreshId))->failed(new RuntimeException('pricepergig is down'));
 
     expect($source->fresh()?->refresh_started_at)->toBeNull();
 });

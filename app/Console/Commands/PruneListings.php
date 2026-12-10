@@ -17,7 +17,7 @@ class PruneListings extends Command
 
         foreach ($sources as $source) {
             $deleted = $source->listings()
-                ->where('last_seen_at', '<', now()->subHours((int) $source->retention_hours))
+                ->where('last_seen_at', '<=', now()->subHours((int) $source->retention_hours))
                 ->delete();
 
             $this->components->info("Deleted {$deleted} listings from {$source->name}.");

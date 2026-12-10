@@ -6,6 +6,7 @@ use App\Models\Listing;
 use App\Models\Source;
 use App\Sources\ListingData;
 use App\Sources\ListingRecorder;
+use Illuminate\Support\Facades\DB;
 
 function listingData(int $price, string $marketCode = 'uk'): ListingData
 {
@@ -41,4 +42,15 @@ it('skips a listing for a market that does not exist', function () {
     app(ListingRecorder::class)->record($source, [listingData(5999, marketCode: 'se')]);
 
     $this->assertDatabaseEmpty('listings');
+});
+
+it('keeps listing data out of the error when listings cannot be stored', function () {
+    DB::statement("CREATE TRIGGER refuse_listings BEFORE INSERT ON listings BEGIN SELECT RAISE(ABORT, 'refused'); END");
+    $source = Source::factory()->create(['slug' => 'scan']);
+
+    expect(fn () => app(ListingRecorder::class)->record($source, [listingData(5999)]))
+        ->toThrow(function (RuntimeException $exception): void {
+            expect($exception->getMessage())->toContain('[scan]')->not->toContain('scan.co.uk/products')
+                ->and($exception->getPrevious())->toBeNull();
+        });
 });

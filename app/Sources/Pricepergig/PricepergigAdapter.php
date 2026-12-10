@@ -66,7 +66,7 @@ class PricepergigAdapter implements SourceAdapter
         $rows = Http::baseUrl((string) config('services.pricepergig.url'))
             ->acceptJson()
             ->connectTimeout(5)
-            ->timeout(20)
+            ->timeout(10)
             ->retry([2000, 5000], 0, fn (Throwable $exception): bool => $exception instanceof ConnectionException
                 || ($exception instanceof RequestException
                     && ($exception->response->serverError() || $exception->response->status() === 429)))
@@ -114,7 +114,7 @@ class PricepergigAdapter implements SourceAdapter
         if ($marketCode === null || $technology === null || $condition === null
             || $capacityGb <= 0 || $price <= 0
             || ! in_array($row['currency'] ?? null, self::MARKET_CURRENCIES[$marketCode], true)
-            || ! is_string($url) || $url === '' || ! is_string($title) || $title === '' || ! isset($row['id'])) {
+            || ! $this->isWebUrl($url) || ! is_string($title) || $title === '' || ! isset($row['id'])) {
             return null;
         }
 
@@ -133,5 +133,24 @@ class PricepergigAdapter implements SourceAdapter
             url: $url,
             raw: $row,
         );
+    }
+
+    /**
+     * Whether a url is an absolute http or https link, so an outbound link can only ever lead to a Shop. The url
+     * itself is kept unchanged.
+     *
+     * @phpstan-assert-if-true string $url
+     */
+    private function isWebUrl(mixed $url): bool
+    {
+        if (! is_string($url)) {
+            return false;
+        }
+
+        $scheme = parse_url($url, PHP_URL_SCHEME);
+        $host = parse_url($url, PHP_URL_HOST);
+
+        return in_array(is_string($scheme) ? strtolower($scheme) : null, ['http', 'https'], true)
+            && is_string($host) && $host !== '';
     }
 }

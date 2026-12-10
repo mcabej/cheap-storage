@@ -14,7 +14,9 @@ it('queues one refresh for each enabled source', function () {
     $this->artisan('source:refresh')->assertSuccessful();
 
     Queue::assertPushed(RefreshSource::class, 2);
-    Queue::assertPushed(RefreshSource::class, fn (RefreshSource $job): bool => $job->source->is($other) && $job->cursor === null);
+    Queue::assertPushed(RefreshSource::class, fn (RefreshSource $job): bool => $job->source->is($other)
+        && $job->cursor === null
+        && $job->refreshId === $other->fresh()?->refresh_id);
     Queue::assertPushed(RefreshSource::class, fn (RefreshSource $job): bool => $job->source->slug === 'pricepergig');
 });
 
@@ -69,7 +71,8 @@ it('fails to switch a source that does not exist', function () {
 
 it('removes pricepergig listings not seen for 24 hours', function () {
     $pricepergig = Source::query()->where('slug', 'pricepergig')->sole();
-    $stale = Listing::factory()->for($pricepergig)->create(['last_seen_at' => now()->subHours(24)->subMinute()]);
+    $this->freezeSecond();
+    $stale = Listing::factory()->for($pricepergig)->create(['last_seen_at' => now()->subHours(24)]);
     $fresh = Listing::factory()->for($pricepergig)->create(['last_seen_at' => now()->subHours(23)]);
 
     $this->artisan('listings:prune')->assertSuccessful();
@@ -86,11 +89,12 @@ it('keeps listings of sources without a retention limit', function () {
     $this->assertModelExists($listing);
 });
 
-it('schedules the refresh and the prune', function () {
-    $commands = collect(app(Schedule::class)->events())->map(fn ($event): string => (string) $event->command);
+it('schedules the refresh, and the prune every minute', function () {
+    $events = collect(app(Schedule::class)->events());
+    $prune = $events->first(fn ($event): bool => str_ends_with((string) $event->command, 'listings:prune'));
 
-    expect($commands->contains(fn (string $command): bool => str_ends_with($command, 'source:refresh')))->toBeTrue()
-        ->and($commands->contains(fn (string $command): bool => str_ends_with($command, 'listings:prune')))->toBeTrue();
+    expect($events->contains(fn ($event): bool => str_ends_with((string) $event->command, 'source:refresh')))->toBeTrue()
+        ->and($prune?->expression)->toBe('* * * * *');
 });
 
 it('marks pricepergig as private only, kept for 24 hours, with no price history', function () {

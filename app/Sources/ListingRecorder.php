@@ -5,7 +5,9 @@ namespace App\Sources;
 use App\Models\Listing;
 use App\Models\Market;
 use App\Models\Source;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
  * Stores the listings a Source reported, marks them as seen now, and records a price history entry when the
@@ -15,8 +17,24 @@ class ListingRecorder
 {
     /**
      * @param  list<ListingData>  $listings
+     *
+     * @throws RuntimeException when the listings cannot be stored. Its message names only the Source and the
+     *                          SQLSTATE, because a query exception carries the row's values, and a failed job keeps
+     *                          its exception in failed_jobs beyond the Source's retention.
      */
     public function record(Source $source, array $listings): void
+    {
+        try {
+            $this->store($source, $listings);
+        } catch (QueryException $exception) {
+            throw new RuntimeException("Could not store listings from Source [{$source->slug}] (SQLSTATE {$exception->getCode()}).");
+        }
+    }
+
+    /**
+     * @param  list<ListingData>  $listings
+     */
+    private function store(Source $source, array $listings): void
     {
         $marketIds = Market::query()->pluck('id', 'code');
 

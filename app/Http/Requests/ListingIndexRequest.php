@@ -22,7 +22,7 @@ class ListingIndexRequest extends FormRequest
             'condition' => ['nullable', Rule::enum(Condition::class)],
             'source' => ['nullable', 'string', Rule::exists('sources', 'slug')->where('is_enabled', true)],
             'min_tb' => ['nullable', 'numeric', 'min:0', 'max:1000'],
-            'max_tb' => ['nullable', 'numeric', 'min:0', 'max:1000', 'gte:min_tb'],
+            'max_tb' => ['nullable', 'numeric', 'min:0', 'max:1000', Rule::when(is_numeric($this->input('min_tb')), 'gte:min_tb')],
         ];
     }
 }

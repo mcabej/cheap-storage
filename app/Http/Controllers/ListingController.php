@@ -22,6 +22,8 @@ class ListingController extends Controller
     {
         /** @var array{technology?: string|null, condition?: string|null, source?: string|null, min_tb?: numeric-string|int|float|null, max_tb?: numeric-string|int|float|null} $filters */
         $filters = $request->validated();
+        $minTb = $filters['min_tb'] ?? null;
+        $maxTb = $filters['max_tb'] ?? null;
 
         $listings = Listing::query()
             ->with(['source:id,name', 'market:id,currency'])
@@ -29,8 +31,8 @@ class ListingController extends Controller
             ->when($filters['technology'] ?? null, fn (Builder $query, string $technology) => $query->where('technology', $technology))
             ->when($filters['condition'] ?? null, fn (Builder $query, string $condition) => $query->where('condition', $condition))
             ->when($filters['source'] ?? null, fn (Builder $query, string $slug) => $query->whereHas('source', fn (Builder $source) => $source->where('slug', $slug)))
-            ->when($filters['min_tb'] ?? null, fn (Builder $query, mixed $minTb) => $query->where('capacity_gb', '>=', (float) $minTb * 1000))
-            ->when($filters['max_tb'] ?? null, fn (Builder $query, mixed $maxTb) => $query->where('capacity_gb', '<=', (float) $maxTb * 1000))
+            ->when($minTb !== null, fn (Builder $query) => $query->where('capacity_gb', '>=', (float) $minTb * 1000))
+            ->when($maxTb !== null, fn (Builder $query) => $query->where('capacity_gb', '<=', (float) $maxTb * 1000))
             ->orderBy('price_per_tb')
             ->orderBy('id')
             ->paginate(self::PER_PAGE)

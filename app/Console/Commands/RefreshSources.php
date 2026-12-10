@@ -28,14 +28,15 @@ class RefreshSources extends Command
         }
 
         foreach ($sources as $source) {
-            if ($source->isRefreshing()) {
+            $refreshId = $source->claimRefresh();
+
+            if ($refreshId === null) {
                 $this->components->warn("{$source->name} is already refreshing.");
 
                 continue;
             }
 
-            $source->update(['refresh_started_at' => now()]);
-            RefreshSource::dispatch($source);
+            RefreshSource::dispatch($source, $refreshId);
             $this->components->info("Queued a refresh of {$source->name}.");
         }
 

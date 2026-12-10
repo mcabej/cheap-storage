@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use LogicException;
 
 /**
@@ -25,11 +26,12 @@ use LogicException;
  * @property int|null $retention_hours
  * @property bool $keeps_price_history
  * @property Carbon|null $refresh_started_at
+ * @property string|null $refresh_id
  * @property Carbon|null $last_refreshed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['slug', 'name', 'is_enabled', 'is_private_only', 'retention_hours', 'keeps_price_history', 'refresh_started_at', 'last_refreshed_at'])]
+#[Fillable(['slug', 'name', 'is_enabled', 'is_private_only', 'retention_hours', 'keeps_price_history', 'refresh_started_at', 'refresh_id', 'last_refreshed_at'])]
 class Source extends Model
 {
     /** @use HasFactory<SourceFactory> */
@@ -71,10 +73,44 @@ class Source extends Model
         $query->where('is_enabled', true);
     }
 
-    public function isRefreshing(): bool
+    /**
+     * Start a Refresh unless one is already running, and return the id that every job of the Refresh carries. A
+     * single conditional update claims the Source, so two callers can never both start one. A Refresh that started
+     * more than STALE_REFRESH_HOURS ago counts as dead and can be taken over.
+     */
+    public function claimRefresh(): ?string
     {
-        return $this->refresh_started_at !== null
-            && $this->refresh_started_at->isAfter(now()->subHours(self::STALE_REFRESH_HOURS));
+        $refreshId = (string) Str::uuid();
+
+        $claimed = static::query()
+            ->whereKey($this->id)
+            ->where(fn (Builder $query) => $query
+                ->whereNull('refresh_started_at')
+                ->orWhere('refresh_started_at', '<=', now()->subHours(self::STALE_REFRESH_HOURS)))
+            ->update(['refresh_id' => $refreshId, 'refresh_started_at' => now()]);
+
+        if ($claimed === 0) {
+            return null;
+        }
+
+        $this->refresh();
+
+        return $refreshId;
+    }
+
+    /**
+     * End the Refresh with this id, if it is still the running one, so the next Refresh can start.
+     */
+    public function endRefresh(string $refreshId, bool $completed): void
+    {
+        static::query()
+            ->whereKey($this->id)
+            ->where('refresh_id', $refreshId)
+            ->update([
+                'refresh_id' => null,
+                'refresh_started_at' => null,
+                ...($completed ? ['last_refreshed_at' => now()] : []),
+            ]);
     }
 
     public function adapter(): SourceAdapter
