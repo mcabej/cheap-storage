@@ -21,7 +21,7 @@ A slice that needs a package no longer waits on a human. Each new dependency sti
 
 ## Alternatives considered
 
-| Option | Why it lost |
-| ------ | ----------- |
-| Keep the human-only rule | It stalled KB-14 twice, and Joshua asked for it to go. |
+| Option                          | Why it lost                                                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Keep the human-only rule        | It stalled KB-14 twice, and Joshua asked for it to go.                                                                                            |
 | Drop the allowlist and the gate | The allowlist records why each package is there, and the gate keeps `latest` and Git URLs out. Both cost nothing once agents can write the entry. |
